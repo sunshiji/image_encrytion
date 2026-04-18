@@ -18,13 +18,13 @@ def cli():
 
 @cli.command()
 @click.option('--input', '-i', required=True, type=click.Path(exists=True),
-              help='输入图像文件路径')
+              help='输入图像文件路径（支持 PNG, JPG 等格式）')
 @click.option('--output', '-o', required=True, type=click.Path(),
-              help='输出加密文件路径（可视化模式建议使用 .png 扩展名）')
+              help='输出加密图像路径（建议使用 .png 扩展名）')
 @click.option('--password', '-p', required=True, prompt=True, hide_input=True,
               confirmation_prompt=True, help='加密密码')
-@click.option('--visual', '-V', is_flag=True, default=False,
-              help='可视化加密模式，输出为可查看的 PNG 图像（噪声图）')
+@click.option('--binary', '-B', is_flag=True, default=False,
+              help='二进制模式，输出为 .enc 格式（无法用图像查看器打开）')
 @click.option('--hidden-channels', '-c', default=64, type=int,
               help='神经网络隐藏层通道数（默认：64）')
 @click.option('--num-blocks', '-b', default=4, type=int,
@@ -35,20 +35,28 @@ def cli():
               help='计算设备（cpu 或 cuda，不指定则自动选择）')
 @click.option('--verbose', '-v', is_flag=True, default=False,
               help='显示详细信息')
-def encrypt(input, output, password, visual, hidden_channels, num_blocks, image_size, device, verbose):
+def encrypt(input, output, password, binary, hidden_channels, num_blocks, image_size, device, verbose):
     """
     加密图像
     
-    使用可逆神经网络加密图像，生成加密文件。
-    支持两种模式：
-    - 默认模式：保存为 PyTorch 格式（.enc），无法用图像查看器打开
-    - 可视化模式（--visual）：保存为 PNG 图像（噪声图），可查看但无法识别原始内容
+    使用可逆神经网络加密图像，默认输出为可查看的 PNG 图像（噪声图）。
+    
+    默认模式（推荐）：
+    - 输入：普通图像（PNG, JPG 等）
+    - 输出：加密后的 PNG 图像（看起来像噪声，但可以用任何图像查看器打开）
+    - 解密时可以从这张噪声图恢复原始图像
+    
+    二进制模式（--binary）：
+    - 输出：PyTorch 专用格式（.enc），无法用图像查看器打开
+    - 优点：无精度损失
     """
+    visual = not binary
+    
     try:
         if verbose:
             click.echo(f'开始加密图像: {input}')
             click.echo(f'输出文件: {output}')
-            click.echo(f'加密模式: {"可视化 (PNG)" if visual else "标准 (.enc)"}')
+            click.echo(f'加密模式: {"可视化 (PNG)" if visual else "二进制 (.enc)"}')
         
         size_tuple = None
         if image_size:
@@ -81,7 +89,9 @@ def encrypt(input, output, password, visual, hidden_channels, num_blocks, image_
         click.echo(f'  输出: {output_path}')
         
         if visual:
-            click.echo('  模式: 可视化加密（可作为图像查看）')
+            click.echo('  模式: 可视化加密（可作为图像查看，看起来像噪声图）')
+        else:
+            click.echo('  模式: 二进制加密（.enc 格式，无法用图像查看器打开）')
         
         if verbose:
             file_size = os.path.getsize(output_path)
@@ -155,30 +165,32 @@ def decrypt(input, output, password, hidden_channels, num_blocks, device, verbos
 @click.option('--input', '-i', required=True, type=click.Path(exists=True),
               help='输入图像文件路径')
 @click.option('--encrypted', '-e', required=True, type=click.Path(),
-              help='加密文件路径（可视化模式建议使用 .png 扩展名）')
+              help='加密文件路径（默认使用 .png 格式）')
 @click.option('--output', '-o', required=True, type=click.Path(),
               help='输出解密图像路径（用于验证）')
 @click.option('--password', '-p', required=True, prompt=True, hide_input=True,
               confirmation_prompt=True, help='加密/解密密码')
-@click.option('--visual', '-V', is_flag=True, default=False,
-              help='使用可视化加密模式进行测试')
+@click.option('--binary', '-B', is_flag=True, default=False,
+              help='使用二进制模式进行测试（输出 .enc 格式）')
 @click.option('--hidden-channels', '-c', default=64, type=int,
               help='神经网络隐藏层通道数（默认：64）')
 @click.option('--num-blocks', '-b', default=4, type=int,
               help='可逆块数量（默认：4）')
 @click.option('--device', '-d', default=None, type=str,
               help='计算设备（cpu 或 cuda，不指定则自动选择）')
-def test(input, encrypted, output, password, visual, hidden_channels, num_blocks, device):
+def test(input, encrypted, output, password, binary, hidden_channels, num_blocks, device):
     """
     测试加密解密功能
     
     执行完整的加密和解密流程，验证功能是否正常工作。
-    支持标准模式和可视化模式。
+    默认使用可视化模式（输出 PNG 图像），可使用 --binary 切换到二进制模式。
     """
+    visual = not binary
+    
     try:
         click.echo('开始测试加密解密功能...')
         click.echo('-' * 50)
-        click.echo(f'测试模式: {"可视化 (PNG)" if visual else "标准 (.enc)"}')
+        click.echo(f'测试模式: {"可视化 (PNG)" if visual else "二进制 (.enc)"}')
         
         click.echo('\n步骤 1: 加密图像')
         encrypt_image(
@@ -217,6 +229,10 @@ def test(input, encrypted, output, password, visual, hidden_channels, num_blocks
             click.echo('  - 加密文件是一张看起来像噪声的 PNG 图像')
             click.echo('  - 可以用任何图像查看器打开，但无法识别原始内容')
             click.echo('  - 解密时会自动检测这是可视化加密文件')
+        else:
+            click.echo('\n  二进制模式说明:')
+            click.echo('  - 加密文件是 .enc 格式，无法用图像查看器打开')
+            click.echo('  - 优点：无精度损失')
         
         click.echo('\n请比较原始图像和解密图像，确认质量是否一致。')
         

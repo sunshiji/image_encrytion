@@ -45,7 +45,7 @@ class ImageEncryptor:
         password: str,
         output_path: str,
         image_size: Optional[Tuple[int, int]] = None,
-        visual: bool = False
+        visual: bool = True
     ) -> str:
         if not os.path.exists(image_path):
             raise FileNotFoundError(f"Image file not found: {image_path}")
@@ -148,7 +148,7 @@ def encrypt_image(
     num_blocks: int = 4,
     image_size: Optional[Tuple[int, int]] = None,
     device: Optional[str] = None,
-    visual: bool = False
+    visual: bool = True
 ) -> str:
     encryptor = ImageEncryptor(
         hidden_channels=hidden_channels,
