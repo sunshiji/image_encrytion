@@ -99,3 +99,80 @@ def load_encrypted_data(input_path):
 def compute_key_hash(key):
     hash_object = hashlib.sha256(key)
     return hash_object.hexdigest()
+
+
+def encrypt_tensor_to_visual(encrypted_tensor, min_val=None, max_val=None):
+    if min_val is None:
+        min_val = encrypted_tensor.min().item()
+    if max_val is None:
+        max_val = encrypted_tensor.max().item()
+    
+    normalized = (encrypted_tensor - min_val) / (max_val - min_val + 1e-8)
+    
+    return normalized, min_val, max_val
+
+
+def visual_tensor_to_encrypt(visual_tensor, min_val, max_val):
+    original = visual_tensor * (max_val - min_val) + min_val
+    return original
+
+
+def save_visual_encrypted(encrypted_tensor, output_path, original_size, key_hash):
+    visual_tensor, min_val, max_val = encrypt_tensor_to_visual(encrypted_tensor)
+    
+    visual_tensor = visual_tensor.squeeze(0).cpu().clamp(0, 1)
+    transform = transforms.ToPILImage()
+    image = transform(visual_tensor)
+    
+    metadata = {
+        'min_val': min_val,
+        'max_val': max_val,
+        'original_width': original_size[0],
+        'original_height': original_size[1],
+        'key_hash': key_hash
+    }
+    
+    metadata_str = str(metadata)
+    exif_data = image.getexif()
+    exif_data[0x9286] = metadata_str
+    
+    image.save(output_path, exif=exif_data, format='PNG')
+    
+    return output_path
+
+
+def load_visual_encrypted(input_path):
+    image = Image.open(input_path).convert('RGB')
+    
+    exif_data = image.getexif()
+    metadata_str = exif_data.get(0x9286, None)
+    
+    if metadata_str is None:
+        raise ValueError("无法从图像中找到加密元数据，请确保这是一个有效的加密图像")
+    
+    try:
+        metadata = eval(metadata_str)
+    except:
+        raise ValueError("无法解析加密元数据")
+    
+    min_val = metadata['min_val']
+    max_val = metadata['max_val']
+    original_size = (metadata['original_width'], metadata['original_height'])
+    key_hash = metadata['key_hash']
+    
+    transform = transforms.ToTensor()
+    visual_tensor = transform(image).unsqueeze(0)
+    
+    encrypted_tensor = visual_tensor_to_encrypt(visual_tensor, min_val, max_val)
+    
+    return encrypted_tensor, original_size, key_hash
+
+
+def is_visual_encrypted_file(file_path):
+    try:
+        image = Image.open(file_path)
+        exif_data = image.getexif()
+        metadata_str = exif_data.get(0x9286, None)
+        return metadata_str is not None
+    except:
+        return False
