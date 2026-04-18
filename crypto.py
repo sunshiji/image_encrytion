@@ -12,7 +12,10 @@ from utils import (
     unpad_image,
     save_encrypted_data,
     load_encrypted_data,
-    compute_key_hash
+    compute_key_hash,
+    save_visual_encrypted,
+    load_visual_encrypted,
+    is_visual_encrypted_file
 )
 
 
@@ -41,7 +44,8 @@ class ImageEncryptor:
         image_path: str,
         password: str,
         output_path: str,
-        image_size: Optional[Tuple[int, int]] = None
+        image_size: Optional[Tuple[int, int]] = None,
+        visual: bool = False
     ) -> str:
         if not os.path.exists(image_path):
             raise FileNotFoundError(f"Image file not found: {image_path}")
@@ -58,12 +62,20 @@ class ImageEncryptor:
         with torch.no_grad():
             encrypted_tensor = self.model.encrypt(padded_tensor, key_tensor)
         
-        save_encrypted_data(
-            encrypted_tensor=encrypted_tensor.cpu(),
-            output_path=output_path,
-            original_size=original_size,
-            key_hash=key_hash
-        )
+        if visual:
+            save_visual_encrypted(
+                encrypted_tensor=encrypted_tensor.cpu(),
+                output_path=output_path,
+                original_size=original_size,
+                key_hash=key_hash
+            )
+        else:
+            save_encrypted_data(
+                encrypted_tensor=encrypted_tensor.cpu(),
+                output_path=output_path,
+                original_size=original_size,
+                key_hash=key_hash
+            )
         
         return output_path
 
@@ -79,7 +91,12 @@ class ImageEncryptor:
         key = generate_key_from_password(password)
         key_hash = compute_key_hash(key)
         
-        encrypted_tensor, original_size, saved_key_hash = load_encrypted_data(encrypted_path)
+        is_visual = is_visual_encrypted_file(encrypted_path)
+        
+        if is_visual:
+            encrypted_tensor, original_size, saved_key_hash = load_visual_encrypted(encrypted_path)
+        else:
+            encrypted_tensor, original_size, saved_key_hash = load_encrypted_data(encrypted_path)
         
         if key_hash != saved_key_hash:
             raise ValueError("Invalid password! The provided password does not match the encryption key.")
@@ -130,7 +147,8 @@ def encrypt_image(
     hidden_channels: int = 64,
     num_blocks: int = 4,
     image_size: Optional[Tuple[int, int]] = None,
-    device: Optional[str] = None
+    device: Optional[str] = None,
+    visual: bool = False
 ) -> str:
     encryptor = ImageEncryptor(
         hidden_channels=hidden_channels,
@@ -141,7 +159,8 @@ def encrypt_image(
         image_path=image_path,
         password=password,
         output_path=output_path,
-        image_size=image_size
+        image_size=image_size,
+        visual=visual
     )
 
 
